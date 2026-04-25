@@ -9,6 +9,7 @@ import {
   View
 } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigation } from "@react-navigation/native";
 import axios from "axios";
@@ -26,8 +27,12 @@ type ScanResult = {
     coverImageUrl?: string;
     publisher?: string;
     description?: string;
+    pageCount?: number;
+    publishedDate?: string;
+    language?: string;
   } | null;
   location: {
+    shelfId: string;
     shelfName: string;
     row: number;
     column: number;
@@ -39,7 +44,26 @@ type ShelfChoice = {
   name: string;
   rows: number;
   columns: number;
+  slots?: Array<{
+    row: number;
+    column: number;
+  }>;
 };
+
+function getPlacementSuggestion(shelf?: ShelfChoice | null) {
+  if (!shelf) {
+    return { row: "1", column: "1" };
+  }
+
+  const targetRow = 1;
+  const rowSlots = shelf.slots?.filter((slot) => slot.row === targetRow) ?? [];
+  const nextColumn = rowSlots.reduce((max, slot) => Math.max(max, slot.column), 0) + 1;
+
+  return {
+    row: String(targetRow),
+    column: String(nextColumn)
+  };
+}
 
 export function ScanScreen() {
   const navigation = useNavigation<any>();
@@ -48,9 +72,11 @@ export function ScanScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scannerLocked, setScannerLocked] = useState(false);
+  const [flashOn, setFlashOn] = useState(false);
   const [loading, setLoading] = useState(false);
   const [pendingBook, setPendingBook] = useState<ScanResult["book"]>(null);
   const [pendingUserBookId, setPendingUserBookId] = useState<string | null>(null);
+  const [ownedLocation, setOwnedLocation] = useState<ScanResult["location"]>(null);
   const [ownedModalOpen, setOwnedModalOpen] = useState(false);
   const [ownedMessage, setOwnedMessage] = useState("");
   const [ownedPlacementMode, setOwnedPlacementMode] = useState(false);
@@ -64,6 +90,7 @@ export function ScanScreen() {
   const [acquiredAt, setAcquiredAt] = useState(
     new Date().toISOString().slice(0, 10)
   );
+  const [purchasePrice, setPurchasePrice] = useState("");
   const [purchaseNotes, setPurchaseNotes] = useState("");
   const [purchaseShelfId, setPurchaseShelfId] = useState<string | null>(null);
   const [purchaseRow, setPurchaseRow] = useState("1");
@@ -97,19 +124,21 @@ export function ScanScreen() {
   };
 
   const resetPurchaseForm = () => {
+    const suggestion = getPlacementSuggestion(shelves[0]);
     setAcquiredFrom("");
+    setPurchasePrice("");
     setPurchaseNotes("");
     setAcquiredAt(new Date().toISOString().slice(0, 10));
     setPurchaseShelfId(shelves[0]?.id ?? null);
-    setPurchaseRow("1");
-    setPurchaseColumn("1");
+    setPurchaseRow(suggestion.row);
+    setPurchaseColumn(suggestion.column);
   };
 
   const saveToWishlist = async (result: NonNullable<ScanResult["book"]>) => {
     try {
       await api.post("/wishlist", {
         title: result.title,
-        authors: result.authors?.length ? result.authors : ["Unknown"],
+        authors: result.authors?.length ? result.authors : [],
         isbn13: result.isbn13,
         coverImageUrl: result.coverImageUrl,
         publisher: result.publisher,
@@ -128,12 +157,72 @@ export function ScanScreen() {
     }
   };
 
+  const placeWithConflictFlow = async (
+    shelfId: string,
+    userBookId: string,
+    row: number,
+    column?: number
+  ) => {
+    const placeRequest = (allowReplace: boolean) =>
+      api.post(`/shelves/${shelfId}/place`, {
+        userBookId,
+        row,
+        column,
+        allowReplace
+      });
+
+    try {
+      await placeRequest(false);
+      return true;
+    } catch (error) {
+      const isConflict =
+        axios.isAxiosError(error) &&
+        (error.response?.data as { code?: string; message?: string } | undefined)
+          ?.code === "SLOT_OCCUPIED";
+
+      if (!isConflict || column === undefined) {
+        throw error;
+      }
+
+      const message =
+        (error.response?.data as { message?: string } | undefined)?.message ??
+        `Row ${row}, column ${column} already has a book.`;
+
+      return new Promise<boolean>((resolve) => {
+        Alert.alert("Column occupied", message, [
+          { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+          {
+            text: "Replace",
+            style: "destructive",
+            onPress: () => {
+              void (async () => {
+                try {
+                  await placeRequest(true);
+                  resolve(true);
+                } catch (replaceError) {
+                  const replaceDetails = axios.isAxiosError(replaceError)
+                    ? replaceError.response?.data?.message ?? replaceError.message
+                    : "Unknown error";
+                  Alert.alert("Replace failed", `Could not replace existing book.\n\n${replaceDetails}`);
+                  resolve(false);
+                }
+              })();
+            }
+          }
+        ]);
+      });
+    }
+  };
+
   const saveAsOwned = async (result: NonNullable<ScanResult["book"]>) => {
     try {
       const shelfId = purchaseShelfId ?? shelves[0]?.id ?? null;
       const row = Number.parseInt(purchaseRow, 10);
       const column = purchaseColumn.trim()
         ? Number.parseInt(purchaseColumn, 10)
+        : undefined;
+      const parsedPrice = purchasePrice.trim()
+        ? Number.parseFloat(purchasePrice.replace(",", "."))
         : undefined;
 
       if (!shelfId) {
@@ -146,26 +235,42 @@ export function ScanScreen() {
         return;
       }
 
+      if (parsedPrice !== undefined && (Number.isNaN(parsedPrice) || parsedPrice < 0)) {
+        Alert.alert("Invalid price", "Price must be a valid number greater than or equal to 0.");
+        return;
+      }
+
       const created = await api.post<{ id: string }>("/books", {
         title: result.title,
-        authors: result.authors?.length ? result.authors : ["Unknown"],
+        authors: result.authors?.length ? result.authors : [],
         isbn13: result.isbn13,
         coverImageUrl: result.coverImageUrl,
         publisher: result.publisher,
         description: result.description,
+        pageCount: result.pageCount,
+        publishedDate: result.publishedDate,
+        language: result.language,
         acquiredAt: acquiredAt
           ? new Date(`${acquiredAt}T12:00:00`).toISOString()
           : undefined,
+        acquiredPrice: parsedPrice,
         acquiredFrom: acquiredFrom.trim() || undefined,
         notes: purchaseNotes.trim() || undefined
       });
 
-      await api.post(`/shelves/${shelfId}/place`, {
-        userBookId: created.data.id,
+      const placed = await placeWithConflictFlow(
+        shelfId,
+        created.data.id,
         row,
-        column,
-        orientation: "spine"
-      });
+        column
+      );
+
+      if (!placed) {
+        Alert.alert(
+          "Added without placement",
+          "Book saved to your collection but not placed on shelf. You can place it from Edit tab."
+        );
+      }
 
       Alert.alert(
         "Added to collection",
@@ -209,6 +314,7 @@ export function ScanScreen() {
 
         setOwnedMessage(`${result.book.title} is in ${location}.`);
         setPendingUserBookId(result.userBookId ?? null);
+        setOwnedLocation(result.location);
         setOwnedModalOpen(true);
         return;
       }
@@ -268,6 +374,7 @@ export function ScanScreen() {
         {scannerOpen ? (
           <View style={styles.scannerContainer}>
             <CameraView
+              enableTorch={flashOn}
               onBarcodeScanned={onBarcodeScanned}
               style={StyleSheet.absoluteFillObject}
               barcodeScannerSettings={{
@@ -275,7 +382,12 @@ export function ScanScreen() {
               }}
             />
             <View style={styles.scannerOverlay}>
-              <Text style={styles.overlayText}>Align the ISBN barcode inside the frame</Text>
+              <View style={styles.overlayHeader}>
+                <Text style={styles.overlayText}>Align the ISBN barcode inside the frame</Text>
+                <Pressable onPress={() => setFlashOn(!flashOn)} style={styles.flashButton}>
+                  <MaterialCommunityIcons name={flashOn ? "flash" : "flash-off"} size={22} color="#FFF" />
+                </Pressable>
+              </View>
               <Pressable
                 style={[styles.secondaryButton, styles.closeButton]}
                 onPress={() => setScannerOpen(false)}
@@ -310,7 +422,7 @@ export function ScanScreen() {
       <View style={styles.panel}>
         <Text style={styles.sectionTitle}>Fallbacks</Text>
         <Text style={styles.copy}>1. Manual search by title or author.</Text>
-        <Text style={styles.copy}>2. OCR cover text extraction for hard-to-read barcodes.</Text>
+        <Text style={styles.copy}>2. OCR text extraction for hard-to-read barcodes.</Text>
         <Text style={styles.copy}>3. Save to wishlist if you are browsing in a store.</Text>
       </View>
 
@@ -413,6 +525,14 @@ export function ScanScreen() {
               placeholderTextColor={palette.muted}
             />
             <TextInput
+              style={styles.input}
+              value={purchasePrice}
+              onChangeText={setPurchasePrice}
+              placeholder="Purchase price (₺)"
+              placeholderTextColor={palette.muted}
+              keyboardType="decimal-pad"
+            />
+            <TextInput
               style={[styles.input, styles.notesInput]}
               value={purchaseNotes}
               onChangeText={setPurchaseNotes}
@@ -510,20 +630,24 @@ export function ScanScreen() {
                   setOwnedModalOpen(false);
                   if (ownedMessage.includes("not placed on a shelf yet")) {
                     const fallbackShelf = shelves[0];
+                    const suggestion = getPlacementSuggestion(fallbackShelf);
                     setSelectedShelfId(fallbackShelf?.id ?? null);
-                    setPlaceRow("1");
-                    setPlaceColumn("");
+                    setPlaceRow(suggestion.row);
+                    setPlaceColumn(suggestion.column);
                     setOwnedPlacementMode(true);
                     return;
                   }
 
-                  navigation.navigate("Shelves");
+                  navigation.navigate("Edit", {
+                    shelfId: ownedLocation?.shelfId,
+                    userBookId: pendingUserBookId
+                  });
                 }}
               >
                 <Text style={styles.buttonLabel}>
                   {ownedMessage.includes("not placed on a shelf yet")
                     ? "Place on shelf"
-                    : "Go to shelves"}
+                    : "Open in Edit"}
                 </Text>
               </Pressable>
               <Pressable
@@ -616,12 +740,16 @@ export function ScanScreen() {
                   setOwnedPlacementMode(false);
                   void (async () => {
                     try {
-                      await api.post(`/shelves/${shelfId}/place`, {
+                      const placed = await placeWithConflictFlow(
+                        shelfId,
                         userBookId,
                         row,
-                        column,
-                        orientation: "spine"
-                      });
+                        column
+                      );
+
+                      if (!placed) {
+                        return;
+                      }
 
                       await Promise.all([
                         queryClient.invalidateQueries({ queryKey: ["books-owned"] }),
@@ -677,9 +805,21 @@ const styles = StyleSheet.create({
     padding: 12,
     backgroundColor: "rgba(0,0,0,0.22)"
   },
+  overlayHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 12
+  },
+  flashButton: {
+    padding: 8,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    borderRadius: 20
+  },
   overlayText: {
     color: "#fff",
-    fontWeight: "700"
+    fontWeight: "700",
+    flex: 1
   },
   input: {
     backgroundColor: "#fff",

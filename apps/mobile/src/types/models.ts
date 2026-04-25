@@ -8,6 +8,9 @@ export type Book = {
   description?: string;
   coverImageUrl?: string;
   categories?: string[];
+  pageCount?: number;
+  publishedDate?: string;
+  language?: string;
 };
 
 export type ShelfSlot = {
@@ -17,6 +20,10 @@ export type ShelfSlot = {
   orientation: "spine" | "cover";
   userBook: {
     id: string;
+    acquiredAt?: string;
+    acquiredPrice?: number;
+    acquiredFrom?: string;
+    notes?: string;
     book: Book;
   };
 };

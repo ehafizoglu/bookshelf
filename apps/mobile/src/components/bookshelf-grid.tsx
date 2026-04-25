@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Shelf } from "../types/models";
 import { BookSpine } from "./book-spine";
 import { palette } from "../theme/palette";
@@ -6,16 +6,12 @@ import { palette } from "../theme/palette";
 type Props = {
   shelf: Shelf;
   highlightedBookId?: string;
+  onSelectBook?: (userBookId: string) => void;
 };
 
-export function BookshelfGrid({ shelf, highlightedBookId }: Props) {
+export function BookshelfGrid({ shelf, highlightedBookId, onSelectBook }: Props) {
   const slots = Array.isArray(shelf.slots) ? shelf.slots : [];
-  const slotMap = new Map(slots.map((slot) => [`${slot.row}:${slot.column}`, slot]));
-  const maxPlacedColumn = slots.reduce(
-    (max, slot) => Math.max(max, slot.column),
-    0
-  );
-  const columnsToRender = Math.max(maxPlacedColumn, 1);
+  const hasAnyBook = slots.length > 0;
 
   return (
     <View style={styles.wrapper}>
@@ -26,36 +22,34 @@ export function BookshelfGrid({ shelf, highlightedBookId }: Props) {
       <View style={styles.shelfBody}>
         {Array.from({ length: shelf.rows }).map((_, rowIndex) => (
           <View key={rowIndex} style={styles.row}>
-            {Array.from({ length: columnsToRender }).map((__, columnIndex) => {
-              const key = `${rowIndex + 1}:${columnIndex + 1}`;
-              const slot = slotMap.get(key);
-
-              return (
-                <View
-                  key={key}
+            {slots
+              .filter((slot) => slot.row === rowIndex + 1)
+              .sort((left, right) => left.column - right.column)
+              .map((slot) => (
+                <Pressable
+                  key={slot.id ?? `${slot.row}:${slot.column}`}
                   style={[
                     styles.cell,
-                    slot?.userBook.id === highlightedBookId && styles.highlight
+                    slot.userBook.id === highlightedBookId && styles.highlight
                   ]}
+                  onPress={() => onSelectBook?.(slot.userBook.id)}
                 >
-                  {slot ? (
-                    <BookSpine
-                      title={slot.userBook.book.title}
-                      author={slot.userBook.book.authors?.[0] ?? "Unknown"}
-                      accent={
-                        slot.userBook.id === highlightedBookId
-                          ? palette.success
-                          : palette.accent
-                      }
-                    />
-                  ) : (
-                    <View style={styles.emptySlot} />
-                  )}
-                </View>
-              );
-            })}
+                  <BookSpine
+                    title={slot.userBook.book.title}
+                    author={slot.userBook.book.authors?.[0] ?? "No author listed"}
+                    pageCount={slot.userBook.book.pageCount}
+                    coverImageUrl={slot.userBook.book.coverImageUrl}
+                    accent={
+                      slot.userBook.id === highlightedBookId
+                        ? palette.success
+                        : palette.accent
+                    }
+                  />
+                </Pressable>
+              ))}
           </View>
         ))}
+        {!hasAnyBook ? <Text style={styles.emptyShelfText}>This shelf is currently empty.</Text> : null}
       </View>
     </View>
   );
@@ -84,28 +78,27 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: "row",
-    justifyContent: "space-between",
+    justifyContent: "flex-start",
+    alignItems: "flex-end",
     gap: 8,
     borderBottomWidth: 12,
     borderBottomColor: palette.woodMid,
-    paddingBottom: 8
+    paddingBottom: 8,
+    minHeight: 146
   },
   cell: {
-    flex: 1,
-    minHeight: 144,
+    minHeight: 132,
     alignItems: "center",
     justifyContent: "flex-end"
-  },
-  emptySlot: {
-    width: 32,
-    height: 120,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.2)",
-    borderStyle: "dashed"
   },
   highlight: {
     backgroundColor: "rgba(255,255,255,0.08)",
     borderRadius: 16
+  },
+  emptyShelfText: {
+    color: "rgba(255,255,255,0.82)",
+    fontWeight: "700",
+    alignSelf: "center",
+    paddingVertical: 8
   }
 });

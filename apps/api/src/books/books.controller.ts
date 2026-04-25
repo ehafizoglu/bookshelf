@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Patch,
   Param,
   Post,
   Query,
@@ -14,6 +15,7 @@ import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { BooksService } from "./books.service";
 import { CreateBookDto } from "./dto/create-book.dto";
 import { SearchBooksDto } from "./dto/search-books.dto";
+import { UpdateOwnedBookDto } from "./dto/update-owned-book.dto";
 
 @ApiTags("books")
 @ApiBearerAuth()
@@ -38,6 +40,15 @@ export class BooksController {
   @Post()
   create(@CurrentUser() user: { sub: string }, @Body() dto: CreateBookDto) {
     return this.booksService.createOwnedBook(user.sub, dto);
+  }
+
+  @Patch(":userBookId")
+  update(
+    @CurrentUser() user: { sub: string },
+    @Param("userBookId") userBookId: string,
+    @Body() dto: UpdateOwnedBookDto
+  ) {
+    return this.booksService.updateOwnedBook(user.sub, userBookId, dto);
   }
 
   @Delete(":userBookId")

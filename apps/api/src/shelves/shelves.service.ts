@@ -131,8 +131,30 @@ export class ShelvesService {
         userBookId: {
           not: userBook.id
         }
+      },
+      include: {
+        userBook: {
+          include: {
+            book: {
+              select: {
+                title: true
+              }
+            }
+          }
+        }
       }
     });
+
+    if (dto.column !== undefined && conflict && !dto.allowReplace) {
+      throw new BadRequestException({
+        code: "SLOT_OCCUPIED",
+        message: `Row ${dto.row}, column ${targetColumn} is occupied by \"${conflict.userBook.book.title}\".`,
+        occupiedBy: {
+          userBookId: conflict.userBookId,
+          title: conflict.userBook.book.title
+        }
+      });
+    }
 
     await this.prisma.$transaction(async (tx) => {
       if (userBook.slot) {

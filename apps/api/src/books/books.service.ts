@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable } from "@nestjs/com
 import { PrismaService } from "../prisma.service";
 import { CreateBookDto } from "./dto/create-book.dto";
 import { SearchBooksDto } from "./dto/search-books.dto";
+import { UpdateOwnedBookDto } from "./dto/update-owned-book.dto";
 
 function normalize(value: string) {
   return value.trim().toLowerCase();
@@ -69,6 +70,59 @@ export class BooksService {
     return { success: true };
   }
 
+  async updateOwnedBook(userId: string, userBookId: string, dto: UpdateOwnedBookDto) {
+    const item = await this.prisma.userBook.findUnique({
+      where: { id: userBookId },
+      select: {
+        id: true,
+        userId: true,
+        status: true
+      }
+    });
+
+    if (!item || item.status !== "OWNED") {
+      throw new BadRequestException("Owned book not found");
+    }
+
+    if (item.userId !== userId) {
+      throw new ForbiddenException("Book does not belong to current user");
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const userBook = await tx.userBook.update({
+        where: { id: userBookId },
+        data: {
+          acquiredAt: dto.acquiredAt ? new Date(dto.acquiredAt) : null,
+          acquiredPrice: typeof dto.acquiredPrice === "number" ? dto.acquiredPrice : null,
+          acquiredFrom: dto.acquiredFrom?.trim() || null,
+          notes: dto.notes?.trim() || null
+        },
+        include: {
+          book: true,
+          slot: {
+            include: {
+              shelf: true
+            }
+          }
+        }
+      });
+
+      if (typeof dto.pageCount === "number") {
+        await tx.book.update({
+          where: { id: userBook.bookId },
+          data: {
+            pageCount: dto.pageCount
+          }
+        });
+        userBook.book.pageCount = dto.pageCount;
+      }
+
+      return userBook;
+    });
+
+    return mapUserBook(updated);
+  }
+
   async createOwnedBook(userId: string, dto: CreateBookDto) {
     const book = await this.findOrCreateBook(dto);
 
@@ -109,6 +163,8 @@ export class BooksService {
         bookId: book.id,
         status: "OWNED",
         acquiredAt: dto.acquiredAt ? new Date(dto.acquiredAt) : undefined,
+        acquiredPrice:
+          typeof dto.acquiredPrice === "number" ? dto.acquiredPrice : undefined,
         acquiredFrom: dto.acquiredFrom,
         notes: dto.notes
       },

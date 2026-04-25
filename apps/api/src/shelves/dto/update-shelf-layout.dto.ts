@@ -4,6 +4,7 @@ import {
   IsArray,
   IsInt,
   IsString,
+  Max,
   Min,
   ValidateNested
 } from "class-validator";

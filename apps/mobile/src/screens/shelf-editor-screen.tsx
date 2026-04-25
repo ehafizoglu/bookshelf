@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
+  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -8,6 +9,7 @@ import {
   View
 } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRoute } from "@react-navigation/native";
 import axios from "axios";
 import { api } from "../api/client";
 import { BookshelfGrid } from "../components/bookshelf-grid";
@@ -21,7 +23,12 @@ type ApiBook = {
   title: string;
   authorsText: string;
   categoriesText: string;
+  coverImageUrl?: string | null;
   isbn13?: string | null;
+  publisher?: string | null;
+  pageCount?: number | null;
+  publishedDate?: string | null;
+  language?: string | null;
 };
 
 type ApiShelf = {
@@ -37,6 +44,10 @@ type ApiShelf = {
     orientation: "spine" | "cover";
     userBook: {
       id: string;
+      acquiredAt?: string | null;
+      acquiredPrice?: number | null;
+      acquiredFrom?: string | null;
+      notes?: string | null;
       book: ApiBook;
     };
   }>;
@@ -44,6 +55,10 @@ type ApiShelf = {
 
 type ApiOwnedBook = {
   id: string;
+  acquiredAt?: string | null;
+  acquiredPrice?: number | null;
+  acquiredFrom?: string | null;
+  notes?: string | null;
   book: ApiBook;
   slot?: {
     id: string;
@@ -71,7 +86,12 @@ function mapBook(item: ApiBook): Book {
     title: item.title,
     authors: parseArray(item.authorsText),
     categories: parseArray(item.categoriesText),
-    isbn13: item.isbn13 ?? undefined
+    coverImageUrl: item.coverImageUrl ?? undefined,
+    isbn13: item.isbn13 ?? undefined,
+    publisher: item.publisher ?? undefined,
+    pageCount: item.pageCount ?? undefined,
+    publishedDate: item.publishedDate ?? undefined,
+    language: item.language ?? undefined
   };
 }
 
@@ -89,6 +109,10 @@ function mapShelf(item: ApiShelf): Shelf {
       orientation: slot.orientation,
       userBook: {
         id: slot.userBook.id,
+        acquiredAt: slot.userBook.acquiredAt ?? undefined,
+        acquiredPrice: slot.userBook.acquiredPrice ?? undefined,
+        acquiredFrom: slot.userBook.acquiredFrom ?? undefined,
+        notes: slot.userBook.notes ?? undefined,
         book: mapBook(slot.userBook.book)
       }
     }))
@@ -96,15 +120,36 @@ function mapShelf(item: ApiShelf): Shelf {
 }
 
 export function ShelfEditorScreen() {
+  const route = useRoute<any>();
   const queryClient = useQueryClient();
   const accessToken = useSessionStore((state) => state.accessToken);
   const [selectedShelfId, setSelectedShelfId] = useState<string | null>(null);
   const [selectedUserBookId, setSelectedUserBookId] = useState<string | null>(null);
   const [targetRow, setTargetRow] = useState("1");
   const [targetColumn, setTargetColumn] = useState("");
-  const [targetOrientation, setTargetOrientation] = useState<"spine" | "cover">("spine");
   const [busy, setBusy] = useState(false);
   const [removeBusy, setRemoveBusy] = useState<string | null>(null);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editingUserBookId, setEditingUserBookId] = useState<string | null>(null);
+  const [editAcquiredAt, setEditAcquiredAt] = useState("");
+  const [editAcquiredPrice, setEditAcquiredPrice] = useState("");
+  const [editPageCount, setEditPageCount] = useState("");
+  const [editAcquiredFrom, setEditAcquiredFrom] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [editBusy, setEditBusy] = useState(false);
+
+  useEffect(() => {
+    const targetShelfId = route.params?.shelfId as string | undefined;
+    const targetUserBookId = route.params?.userBookId as string | undefined;
+
+    if (targetShelfId) {
+      setSelectedShelfId(targetShelfId);
+    }
+
+    if (targetUserBookId) {
+      setSelectedUserBookId(targetUserBookId);
+    }
+  }, [route.params]);
 
   const { data: shelves = [] } = useQuery({
     queryKey: ["shelves"],
@@ -134,6 +179,23 @@ export function ShelfEditorScreen() {
     () => shelves.find((shelf) => shelf.id === selectedShelfId) ?? null,
     [selectedShelfId, shelves]
   );
+
+  const getPlacementSuggestion = (shelfId?: string | null) => {
+    const shelf = shelves.find((item) => item.id === shelfId) ?? null;
+
+    if (!shelf) {
+      return { row: "1", column: "" };
+    }
+
+    const firstRow = Math.max(1, Math.min(shelf.rows, 1));
+    const rowSlots = shelf.slots.filter((slot) => slot.row === firstRow);
+    const nextColumn = rowSlots.reduce((max, slot) => Math.max(max, slot.column), 0) + 1;
+
+    return {
+      row: String(firstRow),
+      column: String(nextColumn)
+    };
+  };
 
   const shelfBooks = selectedShelf?.slots ?? [];
   const moveCandidates = useMemo(
@@ -165,6 +227,88 @@ export function ShelfEditorScreen() {
     ]);
   };
 
+  const formatDateForInput = (value?: string | null) => {
+    if (!value) {
+      return "";
+    }
+
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) {
+      return "";
+    }
+
+    return parsed.toISOString().slice(0, 10);
+  };
+
+  const openEditBookModal = (bookId: string) => {
+    const current = ownedBooks.find((item) => item.id === bookId);
+
+    if (!current) {
+      return;
+    }
+
+    setEditingUserBookId(bookId);
+    setEditAcquiredAt(formatDateForInput(current.acquiredAt));
+    setEditAcquiredPrice(
+      typeof current.acquiredPrice === "number" ? String(current.acquiredPrice) : ""
+    );
+    setEditPageCount(
+      typeof current.book.pageCount === "number" ? String(current.book.pageCount) : ""
+    );
+    setEditAcquiredFrom(current.acquiredFrom ?? "");
+    setEditNotes(current.notes ?? "");
+    setEditModalOpen(true);
+  };
+
+  const saveBookDetails = async () => {
+    if (!editingUserBookId) {
+      return;
+    }
+
+    try {
+      const parsedPrice = editAcquiredPrice.trim()
+        ? Number.parseFloat(editAcquiredPrice.replace(",", "."))
+        : null;
+
+      if (parsedPrice !== null && (Number.isNaN(parsedPrice) || parsedPrice < 0)) {
+        Alert.alert("Invalid price", "Price must be a valid number greater than or equal to 0.");
+        return;
+      }
+
+      const parsedPageCount = editPageCount.trim()
+        ? Number.parseInt(editPageCount, 10)
+        : null;
+
+      if (parsedPageCount !== null && (Number.isNaN(parsedPageCount) || parsedPageCount < 1)) {
+        Alert.alert("Invalid page count", "Page count must be a whole number greater than 0.");
+        return;
+      }
+
+      setEditBusy(true);
+      await api.patch(`/books/${editingUserBookId}`, {
+        acquiredAt: editAcquiredAt
+          ? new Date(`${editAcquiredAt}T12:00:00`).toISOString()
+          : null,
+        acquiredPrice: parsedPrice,
+        pageCount: parsedPageCount,
+        acquiredFrom: editAcquiredFrom.trim() || null,
+        notes: editNotes.trim() || null
+      });
+
+      await invalidateData();
+      setEditModalOpen(false);
+      setEditingUserBookId(null);
+      Alert.alert("Updated", "Book details have been saved.");
+    } catch (error) {
+      const details = axios.isAxiosError(error)
+        ? error.response?.data?.message ?? error.message
+        : "Unknown error";
+      Alert.alert("Update failed", `Could not update book details.\n\n${details}`);
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
   const placeBook = async () => {
     if (!selectedShelf || !selectedUserBookId) {
       return;
@@ -178,17 +322,55 @@ export function ShelfEditorScreen() {
       return;
     }
 
-    try {
-      setBusy(true);
+    const placeWithOptionalReplace = async (allowReplace: boolean) => {
       await api.post(`/shelves/${selectedShelf.id}/place`, {
         userBookId: selectedUserBookId,
         row,
         column,
-        orientation: targetOrientation
+        allowReplace
       });
+    };
+
+    try {
+      setBusy(true);
+      await placeWithOptionalReplace(false);
       await invalidateData();
       Alert.alert("Placed", "Book position has been updated.");
     } catch (error) {
+      const slotConflict =
+        axios.isAxiosError(error) &&
+        (error.response?.data as { code?: string; message?: string } | undefined)
+          ?.code === "SLOT_OCCUPIED";
+
+      if (slotConflict && column !== undefined) {
+        const conflictMessage =
+          (error as any)?.response?.data?.message ??
+          `Row ${row}, column ${column} already has a book.`;
+
+        Alert.alert("Column occupied", conflictMessage, [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Replace",
+            style: "destructive",
+            onPress: () => {
+              void (async () => {
+                try {
+                  await placeWithOptionalReplace(true);
+                  await invalidateData();
+                  Alert.alert("Replaced", "Book replaced successfully.");
+                } catch (replaceError) {
+                  const replaceDetails = axios.isAxiosError(replaceError)
+                    ? replaceError.response?.data?.message ?? replaceError.message
+                    : "Unknown error";
+                  Alert.alert("Replace failed", `Could not replace existing book.\n\n${replaceDetails}`);
+                }
+              })();
+            }
+          }
+        ]);
+        return;
+      }
+
       const details = axios.isAxiosError(error)
         ? error.response?.data?.message ?? error.message
         : "Unknown error";
@@ -287,56 +469,18 @@ export function ShelfEditorScreen() {
           })}
         </View>
       </View>
+      {/* Explicit bottom spacer to guarantee Remove button is above floating tab bar */}
+      <View style={{ height: 160 }} />
 
       {selectedShelf ? (
         <>
           <BookshelfGrid shelf={selectedShelf} highlightedBookId={selectedUserBookId ?? undefined} />
 
           <View style={styles.panel}>
-            <Text style={styles.heading}>Placed books</Text>
-            {shelfBooks.length === 0 ? (
-              <Text style={styles.copy}>This shelf is empty. Select any owned book below to place it.</Text>
-            ) : (
-              shelfBooks.map((slot) => {
-                const active = slot.userBook.id === selectedUserBookId;
-
-                return (
-                  <View key={slot.id ?? `${slot.row}:${slot.column}`} style={styles.bookRow}>
-                    <Pressable
-                      style={[styles.bookCard, active && styles.bookCardActive]}
-                      onPress={() => {
-                        setSelectedUserBookId(slot.userBook.id);
-                        setTargetRow(String(slot.row));
-                        setTargetColumn(String(slot.column));
-                        setTargetOrientation(slot.orientation);
-                      }}
-                    >
-                      <Text style={styles.bookTitle}>{slot.userBook.book.title}</Text>
-                      <Text style={styles.bookMeta}>
-                        Row {slot.row}, column {slot.column} · {slot.orientation}
-                      </Text>
-                    </Pressable>
-
-                    <Pressable
-                      style={[styles.removeButton, removeBusy === slot.userBook.id && styles.disabled]}
-                      disabled={removeBusy === slot.userBook.id}
-                      onPress={() => removeBook(slot.userBook.id)}
-                    >
-                      <Text style={styles.removeButtonLabel}>
-                        {removeBusy === slot.userBook.id ? "Removing..." : "Remove"}
-                      </Text>
-                    </Pressable>
-                  </View>
-                );
-              })
-            )}
-          </View>
-
-          <View style={styles.panel}>
             <Text style={styles.heading}>Move or place book</Text>
             <Text style={styles.copy}>Only unplaced books and books on this shelf are listed. Leave column empty to append at the end of the row.</Text>
 
-            <View style={styles.chipsRow}>
+            <View style={[styles.chipsRow, styles.bookSelectorList]}>
               {moveCandidates.map((item) => {
                 const active = item.id === selectedUserBookId;
                 const placement = item.slot
@@ -347,19 +491,36 @@ export function ShelfEditorScreen() {
                   <Pressable
                     key={item.id}
                     style={[styles.bookSelector, active && styles.bookSelectorActive]}
-                    onPress={() => setSelectedUserBookId(item.id)}
+                    onPress={() => {
+                      setSelectedUserBookId(item.id);
+
+                      if (item.slot && item.slot.shelf.id === selectedShelfId) {
+                        setTargetRow(String(item.slot.row));
+                        setTargetColumn(String(item.slot.column));
+                        return;
+                      }
+
+                      const suggestion = getPlacementSuggestion(selectedShelfId);
+                      setTargetRow(suggestion.row);
+                      setTargetColumn(suggestion.column);
+                    }}
                   >
                     <Text style={styles.bookSelectorTitle}>{item.book.title}</Text>
                     <Text style={styles.bookSelectorMeta}>{placement}</Text>
-                    <Pressable
-                      style={[styles.removeButton, removeBusy === item.id && styles.disabled]}
-                      disabled={removeBusy === item.id}
-                      onPress={() => deleteBookFromCollection(item.id)}
-                    >
-                      <Text style={styles.removeButtonLabel}>
-                        {removeBusy === item.id ? "Deleting..." : "Delete from collection"}
-                      </Text>
-                    </Pressable>
+                    <View style={styles.bookSelectorActions}>
+                      <Pressable style={styles.editButton} onPress={() => openEditBookModal(item.id)}>
+                        <Text style={styles.editButtonLabel}>Edit details</Text>
+                      </Pressable>
+                      <Pressable
+                        style={[styles.removeButton, removeBusy === item.id && styles.disabled]}
+                        disabled={removeBusy === item.id}
+                        onPress={() => deleteBookFromCollection(item.id)}
+                      >
+                        <Text style={styles.removeButtonLabel}>
+                          {removeBusy === item.id ? "Deleting..." : "Delete"}
+                        </Text>
+                      </Pressable>
+                    </View>
                   </Pressable>
                 );
               })}
@@ -384,28 +545,6 @@ export function ShelfEditorScreen() {
               />
             </View>
 
-            <View style={styles.chipsRow}>
-              {(["spine", "cover"] as const).map((orientation) => (
-                <Pressable
-                  key={orientation}
-                  style={[
-                    styles.chip,
-                    targetOrientation === orientation && styles.chipActive
-                  ]}
-                  onPress={() => setTargetOrientation(orientation)}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      targetOrientation === orientation && styles.chipTextActive
-                    ]}
-                  >
-                    {orientation}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-
             <Pressable
               style={[styles.primaryButton, (!selectedShelf || busy || !selectedUserBookId) && styles.disabled]}
               disabled={!selectedShelf || busy || !selectedUserBookId}
@@ -414,12 +553,100 @@ export function ShelfEditorScreen() {
               <Text style={styles.primaryButtonLabel}>{busy ? "Saving..." : "Move / Place"}</Text>
             </Pressable>
           </View>
+
+          <View style={styles.panel}>
+            <Text style={styles.heading}>Placed books</Text>
+            {shelfBooks.length === 0 ? (
+              <Text style={styles.copy}>This shelf is empty. Select any owned book above to place it.</Text>
+            ) : (
+              shelfBooks.map((slot) => {
+                  return (
+                    <View key={slot.id ?? `${slot.row}:${slot.column}`} style={styles.bookRow}>
+                      <View style={styles.bookCard}>
+                        <Text style={styles.bookTitle}>{slot.userBook.book.title}</Text>
+                        <Text style={styles.bookMeta}>
+                          Row {slot.row}, column {slot.column}
+                        </Text>
+                      </View>
+
+                      <Pressable
+                        style={[styles.removeButton, removeBusy === slot.userBook.id && styles.disabled]}
+                        disabled={removeBusy === slot.userBook.id}
+                        onPress={() => removeBook(slot.userBook.id)}
+                      >
+                        <Text style={styles.removeButtonLabel}>
+                          {removeBusy === slot.userBook.id ? "Removing..." : "Remove"}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  );
+              })
+            )}
+          </View>
         </>
       ) : (
         <View style={styles.panel}>
           <Text style={styles.copy}>Create a shelf first, then come back here to arrange books.</Text>
         </View>
       )}
+
+      <Modal transparent visible={editModalOpen} onRequestClose={() => setEditModalOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.heading}>Edit book details</Text>
+            <TextInput
+              style={styles.input}
+              value={editAcquiredAt}
+              onChangeText={setEditAcquiredAt}
+              placeholder="Purchase date (YYYY-MM-DD)"
+              placeholderTextColor={palette.muted}
+            />
+            <TextInput
+              style={styles.input}
+              value={editAcquiredPrice}
+              onChangeText={setEditAcquiredPrice}
+              placeholder="Purchase price (₺)"
+              placeholderTextColor={palette.muted}
+              keyboardType="decimal-pad"
+            />
+            <TextInput
+              style={styles.input}
+              value={editPageCount}
+              onChangeText={setEditPageCount}
+              placeholder="Page count"
+              placeholderTextColor={palette.muted}
+              keyboardType="number-pad"
+            />
+            <TextInput
+              style={styles.input}
+              value={editAcquiredFrom}
+              onChangeText={setEditAcquiredFrom}
+              placeholder="Purchased from"
+              placeholderTextColor={palette.muted}
+            />
+            <TextInput
+              style={[styles.input, styles.notesInput]}
+              value={editNotes}
+              onChangeText={setEditNotes}
+              placeholder="Notes"
+              placeholderTextColor={palette.muted}
+              multiline
+            />
+            <View style={styles.modalActions}>
+              <Pressable style={styles.chip} onPress={() => setEditModalOpen(false)}>
+                <Text style={styles.chipText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.primaryButton, editBusy && styles.disabled]}
+                disabled={editBusy}
+                onPress={() => void saveBookDetails()}
+              >
+                <Text style={styles.primaryButtonLabel}>{editBusy ? "Saving..." : "Save"}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
     </ScreenShell>
   );
@@ -468,6 +695,15 @@ const styles = StyleSheet.create({
   bookRow: {
     gap: 8
   },
+  bookSelectorActions: {
+    flexDirection: "row",
+    gap: 8,
+    justifyContent: "space-between",
+    width: "100%"
+  },
+  bookSelectorList: {
+    width: "100%"
+  },
   bookCard: {
     borderWidth: 1,
     borderColor: palette.line,
@@ -501,9 +737,23 @@ const styles = StyleSheet.create({
     color: "#9B2C2C",
     fontWeight: "700"
   },
+  editButton: {
+    alignSelf: "flex-start",
+    backgroundColor: "#F5F2FF",
+    borderWidth: 1,
+    borderColor: "#C9B8FF",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8
+  },
+  editButtonLabel: {
+    color: "#4C2E8F",
+    fontWeight: "700"
+  },
   bookSelector: {
-    minWidth: 150,
-    maxWidth: 220,
+    width: "100%",
+    minWidth: 0,
+    maxWidth: "100%",
     borderWidth: 1,
     borderColor: palette.line,
     borderRadius: 16,
@@ -549,6 +799,27 @@ const styles = StyleSheet.create({
   primaryButtonLabel: {
     color: "white",
     fontWeight: "700"
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.35)",
+    justifyContent: "flex-end",
+    padding: 16
+  },
+  modalCard: {
+    backgroundColor: palette.paper,
+    borderRadius: 20,
+    padding: 16,
+    gap: 10
+  },
+  notesInput: {
+    minHeight: 92,
+    textAlignVertical: "top"
+  },
+  modalActions: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: 8
   },
   disabled: {
     opacity: 0.5

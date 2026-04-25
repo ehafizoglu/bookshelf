@@ -1,6 +1,7 @@
 import { ReactNode } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { palette } from "../theme/palette";
 
 type Props = {
@@ -10,10 +11,16 @@ type Props = {
 };
 
 export function ScreenShell({ title, subtitle, children }: Props) {
+  const insets = useSafeAreaInsets();
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[styles.content, { paddingBottom: 120 + insets.bottom }]}
+      scrollIndicatorInsets={{ bottom: 120 + insets.bottom }}
+    >
       <LinearGradient
-        colors={["#F8F2E9", "#EED9BF"]}
+        colors={["#EEF3FF", "#DDE7FF", "#F5F8FF"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.hero}
@@ -22,6 +29,8 @@ export function ScreenShell({ title, subtitle, children }: Props) {
         <Text style={styles.subtitle}>{subtitle}</Text>
       </LinearGradient>
       <View style={styles.children}>{children}</View>
+      {/* Spacer to guarantee interactive controls are above floating tab bar */}
+      <View style={{ height: 160 + insets.bottom }} />
     </ScrollView>
   );
 }
@@ -36,10 +45,16 @@ const styles = StyleSheet.create({
   },
   hero: {
     paddingHorizontal: 20,
-    paddingTop: 68,
-    paddingBottom: 28,
+    paddingTop: 72,
+    paddingBottom: 30,
     borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28
+    borderBottomRightRadius: 28,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.7)",
+    shadowColor: "#0A1F44",
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 }
   },
   title: {
     fontSize: 34,
@@ -48,14 +63,14 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     marginTop: 8,
-    fontSize: 16,
+    fontSize: 15,
     lineHeight: 22,
     color: palette.muted,
-    maxWidth: 320
+    maxWidth: 330
   },
   children: {
     paddingHorizontal: 16,
-    paddingTop: 18,
-    gap: 16
+    paddingTop: 20,
+    gap: 14
   }
 });

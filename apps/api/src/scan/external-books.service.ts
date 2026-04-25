@@ -83,10 +83,11 @@ export class ExternalBooksService {
     }
 
     const data = response.data;
+    const authors = await this.resolveOpenLibraryAuthors(data.authors, baseUrl);
 
     return {
       title: data.title,
-      authors: [],
+      authors,
       isbn13: isbn.length === 13 ? isbn : undefined,
       isbn10: isbn.length === 10 ? isbn : undefined,
       publisher: data.publishers?.[0],
@@ -106,7 +107,7 @@ export class ExternalBooksService {
 
     return {
       title: info.title,
-      authors: info.authors ?? ["Unknown"],
+      authors: info.authors ?? [],
       isbn10: identifiers.find((entry: any) => entry.type === "ISBN_10")?.identifier,
       isbn13: identifiers.find((entry: any) => entry.type === "ISBN_13")?.identifier,
       publisher: info.publisher,
@@ -117,6 +118,42 @@ export class ExternalBooksService {
       pageCount: info.pageCount,
       language: info.language
     };
+  }
+
+  private async resolveOpenLibraryAuthors(
+    refs: Array<{ key?: string }> | undefined,
+    baseUrl: string
+  ): Promise<string[]> {
+    if (!Array.isArray(refs) || refs.length === 0) {
+      return [];
+    }
+
+    const names = await Promise.all(
+      refs.map(async (ref) => {
+        if (!ref?.key) {
+          return null;
+        }
+
+        try {
+          const response = await firstValueFrom(
+            this.httpService.get(`${baseUrl}${ref.key}.json`, {
+              validateStatus: () => true
+            })
+          );
+
+          if (response.status >= 400) {
+            return null;
+          }
+
+          const name = response.data?.name;
+          return typeof name === "string" && name.trim() ? name.trim() : null;
+        } catch {
+          return null;
+        }
+      })
+    );
+
+    return names.filter((name): name is string => Boolean(name));
   }
 
   private formatError(error: unknown) {

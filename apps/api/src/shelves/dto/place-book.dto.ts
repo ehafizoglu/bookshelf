@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { IsInt, IsOptional, IsString, Min } from "class-validator";
+import { IsBoolean, IsInt, IsOptional, IsString, Max, Min } from "class-validator";
 
 export class PlaceBookDto {
   @ApiProperty()
@@ -22,4 +22,11 @@ export class PlaceBookDto {
   @IsOptional()
   @IsString()
   orientation?: "spine" | "cover";
+
+  @ApiPropertyOptional({
+    description: "When true and explicit column is occupied, existing book can be replaced."
+  })
+  @IsOptional()
+  @IsBoolean()
+  allowReplace?: boolean;
 }

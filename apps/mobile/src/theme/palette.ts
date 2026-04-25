@@ -1,14 +1,14 @@
 export const palette = {
-  canvas: "#F7F1E8",
-  paper: "#FFF9F1",
-  woodLight: "#D7B48A",
-  woodMid: "#A97142",
-  woodDark: "#6E4326",
-  ink: "#1F1A17",
-  muted: "#6F6257",
-  success: "#2E7D32",
-  warning: "#AD6800",
-  danger: "#B3261E",
-  accent: "#C75C2A",
-  line: "#E5D7C7"
+  canvas: "#F2F5FA",
+  paper: "#FFFFFF",
+  woodLight: "#C9A680",
+  woodMid: "#8C5E3B",
+  woodDark: "#4A2F1D",
+  ink: "#152033",
+  muted: "#6B7A92",
+  success: "#1F9D62",
+  warning: "#D08A08",
+  danger: "#D64545",
+  accent: "#5B6CFF",
+  line: "#E4EAF3"
 };

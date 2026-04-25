@@ -13,7 +13,12 @@ type ApiBook = {
   title: string;
   authorsText: string;
   categoriesText: string;
+  coverImageUrl?: string | null;
   isbn13?: string | null;
+  publisher?: string | null;
+  pageCount?: number | null;
+  publishedDate?: string | null;
+  language?: string | null;
 };
 
 type ApiShelf = {
@@ -29,6 +34,10 @@ type ApiShelf = {
     orientation: "spine" | "cover";
     userBook: {
       id: string;
+      acquiredAt?: string | null;
+      acquiredPrice?: number | null;
+      acquiredFrom?: string | null;
+      notes?: string | null;
       book: ApiBook;
     };
   }>;
@@ -49,6 +58,19 @@ function parseArray(value: string) {
   }
 }
 
+function formatDate(value?: string) {
+  if (!value) {
+    return "Not specified";
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+
+  return parsed.toLocaleDateString("tr-TR");
+}
+
 function mapShelf(item: ApiShelf): Shelf {
   return {
     id: item.id,
@@ -63,12 +85,21 @@ function mapShelf(item: ApiShelf): Shelf {
       orientation: slot.orientation,
       userBook: {
         id: slot.userBook.id,
+        acquiredAt: slot.userBook.acquiredAt ?? undefined,
+        acquiredPrice: slot.userBook.acquiredPrice ?? undefined,
+        acquiredFrom: slot.userBook.acquiredFrom ?? undefined,
+        notes: slot.userBook.notes ?? undefined,
         book: {
           id: slot.userBook.book.id,
           title: slot.userBook.book.title,
           authors: parseArray(slot.userBook.book.authorsText),
           categories: parseArray(slot.userBook.book.categoriesText),
-          isbn13: slot.userBook.book.isbn13 ?? undefined
+          coverImageUrl: slot.userBook.book.coverImageUrl ?? undefined,
+          isbn13: slot.userBook.book.isbn13 ?? undefined,
+          publisher: slot.userBook.book.publisher ?? undefined,
+          pageCount: slot.userBook.book.pageCount ?? undefined,
+          publishedDate: slot.userBook.book.publishedDate ?? undefined,
+          language: slot.userBook.book.language ?? undefined
         }
       }
     }))
@@ -82,6 +113,22 @@ export function HomeScreen() {
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editingShelfId, setEditingShelfId] = useState<string | null>(null);
+  const [detailModalOpen, setDetailModalOpen] = useState(false);
+  const [selectedBookDetails, setSelectedBookDetails] = useState<
+    | {
+        title: string;
+        author: string;
+        pageCount?: number;
+        acquiredAt?: string;
+        acquiredPrice?: number;
+        acquiredFrom?: string;
+        notes?: string;
+        shelfName: string;
+        row: number;
+        column: number;
+      }
+    | null
+  >(null);
   const [shelfName, setShelfName] = useState("Office");
   const [shelfRoom, setShelfRoom] = useState("Home Office");
   const [shelfRows, setShelfRows] = useState("3");
@@ -215,6 +262,28 @@ export function HomeScreen() {
     );
   };
 
+  const openBookDetails = (shelf: Shelf, userBookId: string) => {
+    const slot = shelf.slots.find((item) => item.userBook.id === userBookId);
+
+    if (!slot) {
+      return;
+    }
+
+    setSelectedBookDetails({
+      title: slot.userBook.book.title,
+      author: slot.userBook.book.authors?.[0] ?? "No author listed",
+      pageCount: slot.userBook.book.pageCount,
+      acquiredAt: slot.userBook.acquiredAt,
+      acquiredPrice: slot.userBook.acquiredPrice,
+      acquiredFrom: slot.userBook.acquiredFrom,
+      notes: slot.userBook.notes,
+      shelfName: shelf.name,
+      row: slot.row,
+      column: slot.column
+    });
+    setDetailModalOpen(true);
+  };
+
   return (
     <ScreenShell
       title="Your Shelves"
@@ -252,7 +321,10 @@ export function HomeScreen() {
               </Pressable>
             </View>
           </View>
-          <BookshelfGrid shelf={shelf} />
+          <BookshelfGrid
+            shelf={shelf}
+            onSelectBook={(userBookId) => openBookDetails(shelf, userBookId)}
+          />
         </View>
       ))}
 
@@ -288,6 +360,44 @@ export function HomeScreen() {
               </Pressable>
               <Pressable style={[styles.addButton, busy && styles.disabled]} disabled={busy} onPress={() => void updateShelf()}>
                 <Text style={styles.addButtonLabel}>{busy ? "Saving..." : "Update"}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal transparent visible={detailModalOpen} onRequestClose={() => setDetailModalOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Book Details</Text>
+            {selectedBookDetails ? (
+              <>
+                <Text style={styles.detailTitle}>{selectedBookDetails.title}</Text>
+                <Text style={styles.detailLine}>Author: {selectedBookDetails.author}</Text>
+                <Text style={styles.detailLine}>
+                  Page count: {typeof selectedBookDetails.pageCount === "number" ? selectedBookDetails.pageCount : "Not specified"}
+                </Text>
+                <Text style={styles.detailLine}>
+                  Location: {selectedBookDetails.shelfName} · Row {selectedBookDetails.row}, Column {selectedBookDetails.column}
+                </Text>
+                <Text style={styles.detailLine}>
+                  Purchased on: {formatDate(selectedBookDetails.acquiredAt)}
+                </Text>
+                <Text style={styles.detailLine}>
+                  Purchase price: {typeof selectedBookDetails.acquiredPrice === "number" ? `${selectedBookDetails.acquiredPrice.toFixed(2)} ₺` : "Not specified"}
+                </Text>
+                <Text style={styles.detailLine}>
+                  Purchased from: {selectedBookDetails.acquiredFrom?.trim() || "Not specified"}
+                </Text>
+                <Text style={styles.detailLine}>
+                  Notes: {selectedBookDetails.notes?.trim() || "Not specified"}
+                </Text>
+              </>
+            ) : null}
+
+            <View style={styles.modalActions}>
+              <Pressable style={styles.secondaryAction} onPress={() => setDetailModalOpen(false)}>
+                <Text style={styles.secondaryActionLabel}>Close</Text>
               </Pressable>
             </View>
           </View>
@@ -406,5 +516,14 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.6
+  },
+  detailTitle: {
+    color: palette.ink,
+    fontSize: 18,
+    fontWeight: "800"
+  },
+  detailLine: {
+    color: palette.muted,
+    lineHeight: 20
   }
 });

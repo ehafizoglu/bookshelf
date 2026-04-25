@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
   IsArray,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   Min
@@ -73,6 +74,12 @@ export class CreateBookDto {
   @IsOptional()
   @IsString()
   acquiredFrom?: string;
+
+  @ApiPropertyOptional({ description: "Purchase price" })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  acquiredPrice?: number;
 
   @ApiPropertyOptional({ description: "Optional user note about acquisition or placement" })
   @IsOptional()

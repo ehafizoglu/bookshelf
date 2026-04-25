@@ -51,6 +51,7 @@ model UserBook {
   bookId    String
   status    String         @default("OWNED")
   acquiredAt DateTime?
+  acquiredPrice Float?
   acquiredFrom String?
   notes     String?
   createdAt DateTime       @default(now())
