@@ -10,7 +10,7 @@ tags:
 
 # 📐 Solution Architect: System Architecture & Design
 
-◀️ Back to [[00_Project_Hub]] | Requirements: [[business_requirements]]
+◀️ Back to [[Project_Hub]] | Requirements: [[business_requirements]]
 
 This document outlines the technical design, data schema, system interactions, and architectural decisions.
 

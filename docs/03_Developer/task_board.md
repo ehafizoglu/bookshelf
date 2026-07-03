@@ -10,7 +10,7 @@ tags:
 
 # 📋 Developer: Project Task Board
 
-◀️ Back to [[00_Project_Hub]] | Requirements: [[business_requirements]]
+◀️ Back to [[Project_Hub]] | Requirements: [[business_requirements]]
 
 This board tracks the progress of current tasks. Work is categorized into Backlog, Todo, In Progress, and Done.
 

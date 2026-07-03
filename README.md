@@ -37,7 +37,7 @@ This repository contains:
 
 ## Database Schema Design
 
-The schema is located at [apps/api/prisma/schema.prisma](/home/engin/Documents/Try1/apps/api/prisma/schema.prisma).
+The schema is located at [apps/api/prisma/schema.prisma](./apps/api/prisma/schema.prisma).
 
 ### Main entities
 
@@ -55,11 +55,11 @@ The schema is located at [apps/api/prisma/schema.prisma](/home/engin/Documents/T
 - unique shelf slot coordinates per shelf
 - unique wishlist entry per user and book
 
-More detail is in [docs/database-schema.md](/home/engin/Documents/Try1/docs/database-schema.md).
+More detail is in [docs/02_Architect/system_architecture.md](./docs/02_Architect/system_architecture.md).
 
 ## API Endpoints
 
-The API is documented in Swagger once the backend is running, and the route overview lives in [docs/api-overview.md](/home/engin/Documents/Try1/docs/api-overview.md).
+The API is documented in Swagger once the backend is running, and the route overview lives in [docs/02_Architect/api-overview.md](./docs/02_Architect/api-overview.md).
 
 ### Auth
 
@@ -106,18 +106,18 @@ The mobile app is organized into five tabs:
 
 The core UI files are:
 
-- [App.tsx](/home/engin/Documents/Try1/apps/mobile/App.tsx)
-- [root-navigator.tsx](/home/engin/Documents/Try1/apps/mobile/src/navigation/root-navigator.tsx)
-- [home-screen.tsx](/home/engin/Documents/Try1/apps/mobile/src/screens/home-screen.tsx)
-- [scan-screen.tsx](/home/engin/Documents/Try1/apps/mobile/src/screens/scan-screen.tsx)
-- [finder-screen.tsx](/home/engin/Documents/Try1/apps/mobile/src/screens/finder-screen.tsx)
-- [bookshelf-grid.tsx](/home/engin/Documents/Try1/apps/mobile/src/components/bookshelf-grid.tsx)
+- [App.tsx](./apps/mobile/App.tsx)
+- [root-navigator.tsx](./apps/mobile/src/navigation/root-navigator.tsx)
+- [home-screen.tsx](./apps/mobile/src/screens/home-screen.tsx)
+- [scan-screen.tsx](./apps/mobile/src/screens/scan-screen.tsx)
+- [finder-screen.tsx](./apps/mobile/src/screens/finder-screen.tsx)
+- [bookshelf-grid.tsx](./apps/mobile/src/components/bookshelf-grid.tsx)
 
 ## Critical Starter Code Snippets
 
 ### Ownership check flow
 
-See [scan.service.ts](/home/engin/Documents/Try1/apps/api/src/scan/scan.service.ts).
+See [scan.service.ts](./apps/api/src/scan/scan.service.ts).
 
 ```ts
 async scanIsbn(userId: string, isbn: string) {
@@ -147,7 +147,7 @@ async scanIsbn(userId: string, isbn: string) {
 
 ### Exact shelf placement persistence
 
-See [shelves.service.ts](/home/engin/Documents/Try1/apps/api/src/shelves/shelves.service.ts).
+See [shelves.service.ts](./apps/api/src/shelves/shelves.service.ts).
 
 ```ts
 await this.prisma.$transaction([
@@ -168,7 +168,7 @@ await this.prisma.$transaction([
 
 ### Visual bookshelf rendering
 
-See [bookshelf-grid.tsx](/home/engin/Documents/Try1/apps/mobile/src/components/bookshelf-grid.tsx).
+See [bookshelf-grid.tsx](./apps/mobile/src/components/bookshelf-grid.tsx).
 
 ```tsx
 {Array.from({ length: shelf.rows }).map((_, rowIndex) => (
@@ -196,7 +196,7 @@ See [bookshelf-grid.tsx](/home/engin/Documents/Try1/apps/mobile/src/components/b
 
 ## Step-by-Step Implementation Plan
 
-The expanded plan lives in [docs/implementation-plan.md](/home/engin/Documents/Try1/docs/implementation-plan.md).
+The expanded plan lives in [docs/03_Developer/implementation-plan.md](./docs/03_Developer/implementation-plan.md).
 
 1. Install Node.js 20+ and npm.
 2. Copy root and app-specific env files from the provided examples.
@@ -254,13 +254,13 @@ npm --workspace apps/mobile run start
 ## Deployment Readiness
 
 - PostgreSQL is containerized with Docker Compose at the repo root.
-- CI is configured in [ci.yml](/home/engin/Documents/Try1/.github/workflows/ci.yml).
-- API containerization is scaffolded in [Dockerfile](/home/engin/Documents/Try1/apps/api/Dockerfile).
-- Prisma seed data is included in [seed.ts](/home/engin/Documents/Try1/apps/api/prisma/seed.ts).
+- CI is configured in [ci.yml](./.github/workflows/ci.yml).
+- API containerization is scaffolded in [Dockerfile](./apps/api/Dockerfile).
+- Prisma seed data is included in [seed.ts](./apps/api/prisma/seed.ts).
 
 ## Testing
 
-- API test placeholder: [books.service.spec.ts](/home/engin/Documents/Try1/apps/api/test/books.service.spec.ts)
-- Mobile test placeholder: [placeholder.test.ts](/home/engin/Documents/Try1/apps/mobile/src/screens/__tests__/placeholder.test.ts)
+- API test placeholder: [books.service.spec.ts](./apps/api/test/books.service.spec.ts)
+- Mobile test placeholder: [placeholder.test.ts](./apps/mobile/src/screens/__tests__/placeholder.test.ts)
 
 The environment I worked in does not have Node.js or npm installed, so I could not run the build, Prisma generation, or test suite locally here. The codebase is structured to run once the JavaScript toolchain is available.

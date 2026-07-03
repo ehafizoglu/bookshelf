@@ -11,3 +11,13 @@ apps/api/generated
 apps/api/prisma/dev.db
 apps/api/prisma/dev.db-journal
 *.log
+
+# --- AI Context Compiler Output ---
+ai_context_merged.md
+
+# --- Obsidian User-Specific Configuration ---
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/backlinks
+.obsidian/recent-files-*.json
+
