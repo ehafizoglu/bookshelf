@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "BookShelve",
+    "slug": "bookshelve",
+    "scheme": "bookshelve",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "assetBundlePatterns": ["**/*"],
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow BookShelve to use your camera to scan ISBN barcodes."
+        }
+      ]
+    ],
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#F3EBDD"
+      }
+    }
+  }
+}

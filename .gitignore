@@ -1,0 +1,13 @@
+node_modules
+.DS_Store
+.env
+.env.*
+!.env.example
+dist
+coverage
+.expo
+.expo-shared
+apps/api/generated
+apps/api/prisma/dev.db
+apps/api/prisma/dev.db-journal
+*.log

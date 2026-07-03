@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: bookshelve
+          POSTGRES_USER: bookshelve
+          POSTGRES_PASSWORD: bookshelve
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bookshelve"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm install
+      - run: npm --workspace apps/api run prisma:generate
+      - run: npm --workspace apps/api run test
